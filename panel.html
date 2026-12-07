@@ -1,0 +1,132 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#004b87">
+<title>Panel de tareas</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--az:#004b87;--bg:#eef2f6;--tx:#17212b}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.4 system-ui,Roboto,sans-serif;background:var(--bg);color:var(--tx);height:100vh;display:flex;flex-direction:column}
+header{background:var(--az);color:#fff;padding:10px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+h1{font-size:20px;font-weight:500;margin:0;flex:1 1 200px}
+.btn,select,input[type=text]{font:inherit;padding:8px 10px;border-radius:4px;border:1px solid #b8c4d0}
+.btn{background:#fff;color:var(--az);font-weight:700;cursor:pointer;border:0;display:inline-block}
+.btn.sm{background:var(--az);color:#fff;padding:7px 10px}.btn.red{background:#c62828;color:#fff}
+#st{font-size:13px;color:#cfe3f5;width:100%}
+.w{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1.25fr}
+#map{height:100%;min-height:300px}
+.r{display:flex;flex-direction:column;background:#fff;min-height:0}
+.tabs{display:flex;border-bottom:1px solid #d5dde5}
+.tabs button{flex:1;background:none;border:0;border-bottom:3px solid transparent;padding:10px;font:700 14px system-ui;color:#5b6b7a;cursor:pointer}
+.tabs button.on{color:var(--az);border-color:var(--az)}
+.tools{display:flex;flex-wrap:wrap;gap:6px;padding:8px;align-items:center;border-bottom:1px solid #e3e9ef}
+.tools input[type=text]{flex:1 1 140px}
+.sc{overflow:auto;flex:1}
+table{width:100%;border-collapse:collapse}
+th{position:sticky;top:0;background:#dfe8f1;text-align:left;padding:7px;font-size:12px}
+td{padding:7px;border-bottom:1px solid #e3e9ef;vertical-align:top}
+tr.f{cursor:pointer}tr.f:hover{background:#eef5fc}
+small{color:#5b6b7a}
+.ch i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.x{background:none;border:0;font-size:17px;cursor:pointer}
+@media(max-width:900px){.w{grid-template-columns:1fr;grid-template-rows:40% 60%}}
+</style></head><body>
+<header><h1>Panel de tareas y relevamientos</h1>
+<label class="btn">Importar Excel<input type="file" id="xls" accept=".xlsx,.xls" hidden></label>
+<button class="btn" id="act">Actualizar</button><button class="btn" id="csv">Exportar CSV</button><div id="st"></div></header>
+<div class="w"><div id="map"></div><div class="r">
+<div class="tabs"><button data-v="t" class="on" id="tt">Tareas</button><button data-v="l" id="tl">Relevamientos libres</button></div>
+<div id="pt" style="display:flex;flex-direction:column;flex:1;min-height:0">
+<div class="tools"><input type="text" id="q" placeholder="Buscar medidor, dirección o ID"><select id="fe"><option value="">Todos los estados</option><option value="sin">Sin asignar</option><option value="asig">Asignadas</option><option value="real">Realizadas</option></select><select id="fp"><option value="">Todos los partidos</option></select></div>
+<div class="tools"><input type="text" id="op" list="ops" placeholder="Nombre del operario"><datalist id="ops"></datalist><button class="btn sm" id="asig">Asignar seleccionadas</button><button class="btn sm" id="desasig">Quitar asignación</button><button class="btn sm red" id="delT">Eliminar</button><span id="nsel"></span></div>
+<div class="sc"><table><thead><tr><th><input type="checkbox" id="all"></th><th>Medidor</th><th>Dirección</th><th>Operario</th><th>Estado</th></tr></thead><tbody id="tbT"></tbody></table></div></div>
+<div id="pl" class="sc" style="display:none"><table><thead><tr><th>Medidor</th><th>Dirección</th><th>Resultado</th><th>Relevó</th><th>Fecha</th><th>Observación</th><th></th></tr></thead><tbody id="tbL"></tbody></table></div>
+</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="config.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>{const n=parseFloat(String(v??'').replace(',','.'));return isNaN(n)?null:n};
+const S=v=>String(v??'').trim(),fmt=f=>{const d=new Date(f);return isNaN(d)?S(f):d.toLocaleString('es-AR')};
+const RES={directo:['#2e7d32','Directo'],interno:['#6a1b9a','Interno'],amoladora:['#e65100','Reja para amoladora'],pinza:['#f2c200','Reja para pinza']},AZ='#1976d2',GRIS='#78909c';
+let KEY=localStorage.getItem('tm_pk')||'',T=[],Lb=[],sel=new Set(),vista='t',vT=[],vL=[],marks={};
+const st=t=>$('#st').textContent=t;
+const map=L.map('map').setView([-34.6,-58.45],10);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+const capa=L.layerGroup().addTo(map),lg=L.control({position:'bottomleft'});
+lg.onAdd=()=>{const d=L.DomUtil.create('div');d.style.cssText='background:#fff;padding:6px 10px;border-radius:4px;font:12px system-ui;line-height:1.6;box-shadow:0 1px 4px #0004';
+  d.innerHTML=`<span style="color:${GRIS}">●</span> Sin asignar<br><span style="color:${AZ}">●</span> Asignada<br>`+Object.values(RES).map(([c,t])=>`<span style="color:${c}">●</span> ${t}`).join('<br>')+'<br><span style="color:#555">●</span> pequeño: relevamiento libre';return d};lg.addTo(map);
+async function post(b){const r=await fetch(CFG.API_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({key:KEY,...b})});return JSON.parse(await r.text())}
+const eT=t=>t.estado==='REALIZADA'?'real':S(t.operario)?'asig':'sin';
+const cT=t=>{const e=eT(t);return e==='real'?(RES[t.resultado]||[AZ])[0]:e==='asig'?AZ:GRIS};
+const txT=t=>{const e=eT(t);return e==='real'?(RES[t.resultado]||[0,t.resultado])[1]:e==='asig'?'Asignada':'Sin asignar'};
+async function cargar(){
+  if(!/^https:\/\/script\.google\.com\//.test(CFG.API_URL)){st('Falta pegar en config.js la URL del script (termina en /exec)');return}
+  if(!KEY){KEY=prompt('Clave del panel:')||'';localStorage.setItem('tm_pk',KEY)}
+  st('Actualizando…');
+  try{
+    const r=await fetch(CFG.API_URL+'?key='+encodeURIComponent(KEY)+'&q=panel');let j;
+    try{j=await r.json()}catch(x){st('El script no devolvió datos: revisá el acceso "Cualquier usuario" y la URL /exec');return}
+    if(!j.ok){if(j.error==='clave'){KEY='';localStorage.removeItem('tm_pk');st('Clave incorrecta: tocá Actualizar para ingresarla de nuevo')}else st('Error del script: '+j.error);return}
+    T=j.tareas;Lb=j.libres;sel=new Set([...sel].filter(id=>T.some(t=>t.id===id)));
+    const ps=[...new Set(T.map(t=>t.partido).filter(Boolean))].sort(),pv=$('#fp').value;
+    $('#fp').innerHTML='<option value="">Todos los partidos</option>'+ps.map(p=>`<option>${esc(p)}</option>`).join('');$('#fp').value=pv;
+    $('#ops').innerHTML=[...new Set([...T.map(t=>S(t.operario)),...Lb.map(l=>S(l.relevador))].filter(Boolean))].sort().map(o=>`<option value="${esc(o)}">`).join('');
+    dibujar();const c=k=>T.filter(t=>eT(t)===k).length;
+    st(T.length+' tareas ('+c('sin')+' sin asignar, '+c('asig')+' asignadas, '+c('real')+' realizadas) · '+Lb.length+' libres · script v'+j.version+' · '+new Date().toLocaleTimeString('es-AR'));
+  }catch(e){st('No se pudo conectar: revisá la URL en config.js y la conexión')}
+}
+function dibujar(){
+  const q=$('#q').value.toLowerCase(),fe=$('#fe').value,fp=$('#fp').value;
+  vT=T.filter(t=>(!fe||eT(t)===fe)&&(!fp||t.partido===fp)&&(!q||(t.medidor+' '+t.direccion+' '+t.id).toLowerCase().includes(q)));
+  vL=Lb.filter(l=>!q||(l.medidor+' '+l.direccion).toLowerCase().includes(q)).sort((a,b)=>String(b.fecha).localeCompare(a.fecha));
+  $('#tbT').innerHTML=vT.map(t=>`<tr class="f" data-id="${esc(t.id)}"><td><input type="checkbox" class="ck" data-id="${esc(t.id)}" ${sel.has(t.id)?'checked':''}></td><td><b>${esc(t.medidor)}</b><br><small>${esc(t.id)}</small></td><td>${esc(t.direccion)}<br><small>${esc([t.localidad,t.partido].filter(Boolean).join(' · '))}</small></td><td>${esc(t.operario)||'—'}</td><td class="ch"><i style="background:${cT(t)}"></i>${esc(txT(t))}</td></tr>`).join('');
+  $('#tbL').innerHTML=vL.map(l=>`<tr class="f" data-lid="${esc(l.id)}"><td><b>${esc(l.medidor)}</b></td><td>${esc(l.direccion)}<br><small>${esc(l.zona)}</small></td><td class="ch"><i style="background:${(RES[l.resultado]||[AZ])[0]}"></i>${esc((RES[l.resultado]||[0,l.resultado])[1])}</td><td>${esc(l.relevador)}</td><td>${fmt(l.fecha)}</td><td>${esc(l.observacion)}</td><td><button class="x" data-lid="${esc(l.id)}" title="Eliminar">🗑</button></td></tr>`).join('');
+  $('#nsel').textContent=sel.size?sel.size+' seleccionadas':'';
+  capa.clearLayers();marks={};const pts=[];
+  vT.forEach(t=>{const la=num(t.lat),lo=num(t.lng);if(la===null||lo===null)return;
+    const m=L.circleMarker([la,lo],{radius:9,color:'#fff',weight:2,fillColor:cT(t),fillOpacity:.95}).addTo(capa);
+    m.bindPopup(`<b>${esc(t.medidor)}</b> · ${esc(txT(t))}<br>${esc(t.direccion)}<br>${esc(t.operario?'Operario: '+t.operario:'Sin asignar')}${t.obs_resp?'<br>'+esc(t.obs_resp):''}`);marks['t'+t.id]=m;pts.push([la,lo])});
+  vL.forEach(l=>{const la=num(l.lat),lo=num(l.lng);if(la===null||lo===null)return;
+    const m=L.circleMarker([la,lo],{radius:6,color:'#fff',weight:2,fillColor:(RES[l.resultado]||[AZ])[0],fillOpacity:.95}).addTo(capa);
+    m.bindPopup(`<b>${esc(l.medidor)}</b> · ${esc((RES[l.resultado]||[0,l.resultado])[1])}<br>${esc(l.direccion)}<br>Relevó: ${esc(l.relevador)}`);marks['l'+l.id]=m;pts.push([la,lo])});
+  if(pts.length&&!dibujar.f){map.fitBounds(pts,{padding:[30,30],maxZoom:16});dibujar.f=1}
+}
+function ver(v){vista=v;$('#tt').classList.toggle('on',v==='t');$('#tl').classList.toggle('on',v==='l');$('#pt').style.display=v==='t'?'flex':'none';$('#pl').style.display=v==='l'?'block':'none'}
+$('#tt').onclick=()=>ver('t');$('#tl').onclick=()=>ver('l');
+['#q','#fe','#fp'].forEach(i=>$(i).oninput=dibujar);$('#act').onclick=cargar;
+$('#tbT').onclick=e=>{const c=e.target.closest('.ck');
+  if(c){c.checked?sel.add(c.dataset.id):sel.delete(c.dataset.id);$('#nsel').textContent=sel.size?sel.size+' seleccionadas':'';return}
+  const tr=e.target.closest('tr');if(!tr)return;const m=marks['t'+tr.dataset.id];if(m){map.flyTo(m.getLatLng(),17);m.openPopup()}};
+$('#all').onchange=e=>{vT.forEach(t=>e.target.checked?sel.add(t.id):sel.delete(t.id));dibujar()};
+$('#tbL').onclick=async e=>{const x=e.target.closest('.x');
+  if(x){if(!confirm('¿Eliminar este relevamiento?'))return;const j=await post({accion:'borrarLibres',ids:[x.dataset.lid]});if(j.ok)cargar();else alert('No se pudo borrar: '+j.error);return}
+  const tr=e.target.closest('tr');if(!tr)return;const m=marks['l'+tr.dataset.lid];if(m){map.flyTo(m.getLatLng(),18);m.openPopup()}};
+async function accion(b,msg){if(!sel.size)return alert('Seleccioná al menos una tarea');if(!confirm(msg))return;
+  try{const j=await post({...b,ids:[...sel]});if(j.ok){if(b.accion==='borrarTareas')sel.clear();cargar()}else alert('No se pudo: '+j.error)}catch(e){alert('No se pudo conectar')}}
+$('#asig').onclick=()=>{const op=$('#op').value.trim();if(!op)return alert('Escribí el nombre del operario (igual al que usa en la app)');accion({accion:'asignar',operario:op},'¿Asignar '+sel.size+' tareas a '+op+'?')};
+$('#desasig').onclick=()=>accion({accion:'asignar',operario:''},'¿Quitar la asignación de '+sel.size+' tareas?');
+$('#delT').onclick=()=>accion({accion:'borrarTareas'},'¿Eliminar '+sel.size+' tareas? No se puede deshacer.');
+/* importar Excel */
+const mapT=r=>({id:S(r.NtrabajoSGC),medidor:S(r.Medidor),marca:S(r.Marca),
+  direccion:(S(r.Calle)+' '+S(r.Numero)+(S(r.Piso)&&S(r.Piso)!=='00'?' piso '+S(r.Piso):'')+(S(r.Dto)&&S(r.Dto).toUpperCase()!=='CASA'?' dto '+S(r.Dto):'')).trim(),
+  partido:S(r.Partido),localidad:S(r.Localidad),zona:S(r.DesZona),tipo:S(r.DesTipoTrabajoInterno),propietario:S(r.Propietario),telefono:S(r.Telefono),
+  prioridad:S(r.Prioridad),vto:S(r.Vto),complemento:S(r.Complemento1),lat:num(r.Latitud)??'',lng:num(r.Longitud)??'',operario:''});
+$('#xls').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value='';
+  try{
+    const wb=XLSX.read(await f.arrayBuffer()),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''}),filas=rows.map(mapT).filter(x=>x.id);
+    if(!filas.length)return alert('No se encontraron tareas: falta la columna NtrabajoSGC.');
+    const sc=filas.filter(x=>x.lat===''||x.lng==='').length;
+    if(!confirm('Se encontraron '+filas.length+' tareas'+(sc?' ('+sc+' sin coordenadas, no se verán en el mapa)':'')+'. ¿Importarlas?'))return;
+    let ag=0,om=0;st('Importando…');
+    for(let i=0;i<filas.length;i+=150){const j=await post({accion:'importar',filas:filas.slice(i,i+150)});if(!j.ok){alert('Error al importar: '+j.error);break}ag+=j.agregadas;om+=j.omitidas}
+    alert('Tareas agregadas: '+ag+(om?'. Ya existían: '+om:''));cargar();
+  }catch(err){alert('No se pudo leer o enviar el archivo: '+err.message)}};
+/* exportar */
+$('#csv').onclick=()=>{
+  const l=vista==='l',c=l?['fecha','relevador','zona','medidor','direccion','observacion','resultado','lat','lng']:['id','medidor','marca','direccion','partido','localidad','tipo','operario','estado','resultado','fecha_resp','relevador','obs_resp','lat_resp','lng_resp'];
+  const f=v=>'"'+String(v??'').replace(/"/g,'""')+'"',rows=l?vL:vT;
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+c.join(',')+'\n'+rows.map(r=>c.map(k=>f(r[k])).join(',')).join('\n')],{type:'text/csv'}));a.download=(l?'relevamientos-libres':'tareas')+'.csv';a.click()};
+cargar();setInterval(cargar,60000);
+</script></body></html>

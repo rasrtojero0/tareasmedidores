@@ -1,0 +1,183 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#004b87"><title>Tareas de medidores</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--az:#004b87;--nar:#e08a00;--bg:#eef2f6;--tx:#17212b}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;font:16px/1.4 system-ui,Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+header{background:var(--az);color:#fff;padding-top:env(safe-area-inset-top);box-shadow:0 2px 6px #0005;z-index:1200}
+.bar{display:flex;align-items:center;padding:8px 8px 4px 16px}
+h1{font-size:20px;font-weight:500;margin:0;flex:1}
+.ib{background:none;border:0;color:#fff;font-size:22px;width:44px;height:44px}
+.tabs{display:flex}
+.tabs button{flex:1;background:none;border:0;border-bottom:3px solid transparent;color:#bcd6ee;padding:11px 0;font:600 14px system-ui}
+.tabs button.on{color:#fff;border-color:#fff}
+.sendbar{display:flex;gap:8px;background:#fff;padding:8px 10px}
+.sendbar button{flex:1;border:0;border-radius:4px;color:#fff;font:700 14px system-ui;padding:12px 6px}
+#enviar{background:var(--nar)}#bajar{background:var(--az)}
+button:disabled{background:#c9d3dd!important;color:#6b7a89!important}
+main{flex:1;position:relative;min-height:0}
+#mapa{position:absolute;inset:0}
+.pane{position:absolute;inset:0;overflow:auto;padding:12px;display:none}
+.card{background:#fff;border-radius:6px;padding:12px 14px;margin-bottom:10px;border-left:6px solid #1976d2;box-shadow:0 1px 3px #0003;position:relative}
+.card b{font-size:18px}.card small{display:block;color:#4a5a6a}
+.chip{position:absolute;right:12px;top:12px;font-size:12px;font-weight:700}
+.chip i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.vacio{text-align:center;color:#5b6b7a;margin-top:40px}
+.fab{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;border:0;background:var(--az);color:#fff;font-size:34px;box-shadow:0 4px 10px #0006;z-index:1100}
+.ov{position:fixed;inset:0;background:#0008;display:none;align-items:flex-end;justify-content:center;z-index:2000}
+.ov.on{display:flex}
+.dlg{background:#fff;width:100%;max-width:520px;border-radius:12px 12px 0 0;padding:18px 18px calc(14px + env(safe-area-inset-bottom));max-height:94vh;overflow:auto}
+.dlg h2{margin:0 0 6px;font-size:22px;color:var(--az)}
+.dlg h2 small{font-size:14px;color:#5b6b7a;font-weight:400}
+.d{margin:4px 0;font-size:15px}
+label{display:block;font-size:13px;color:#5b6b7a;margin:10px 0 2px}
+input,textarea{width:100%;font:inherit;padding:9px 4px;border:0;border-bottom:2px solid #b8c4d0;background:none;border-radius:0}
+input:focus,textarea:focus{outline:0;border-color:var(--az)}
+textarea{height:56px;resize:none}
+.rb{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.rb button{border:0;border-radius:6px;padding:16px 8px;font:700 15px system-ui;color:#fff}
+.rb button[data-r=pinza]{color:#17212b}
+.cx{width:100%;margin-top:8px;background:none;border:0;color:var(--az);font:700 15px system-ui;padding:12px}
+.toast{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;display:none;z-index:3000;max-width:90%;text-align:center}
+</style></head><body>
+<header><div class="bar"><h1>Tareas y relevamientos</h1><button class="ib" id="cfg" aria-label="Configuración">⚙</button></div>
+<div class="tabs"><button data-t="mapa" class="on">Mapa</button><button data-t="lista">Tareas</button><button data-t="envios">Envíos</button></div>
+<div class="sendbar"><button id="enviar">ENVIAR (0)</button><button id="bajar">ACTUALIZAR TAREAS</button></div></header>
+<main><div id="mapa"></div><div id="lista" class="pane"></div><div id="envios" class="pane"></div></main>
+<button class="fab" id="nuevo" aria-label="Relevar en mi ubicación">+</button>
+<div class="ov" id="ovT"><div class="dlg"><div id="tinfo"></div>
+<label for="tobs">Observación (opcional)</label><textarea id="tobs"></textarea>
+<div class="rb" id="tbtn"></div><button class="cx" id="tmapa">VER EN EL MAPA</button><button class="cx" id="tcx">CERRAR</button></div></div>
+<div class="ov" id="ovL"><div class="dlg"><h2>Nuevo medidor</h2><p class="d" id="lpos"></p>
+<label for="lmed">Número de medidor</label><input type="text" id="lmed" autocomplete="off" autocapitalize="characters">
+<label for="ldir">Dirección</label><input type="text" id="ldir" autocomplete="off">
+<label for="lzona">Zona</label><input type="text" id="lzona" autocomplete="off">
+<label for="lobs">Observación</label><textarea id="lobs"></textarea>
+<div class="rb" id="lbtn"></div><button class="cx" id="lcx">CANCELAR</button></div></div>
+<div class="toast" id="toast"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="config.js"></script>
+<script>
+const $=s=>document.querySelector(s),API=CFG.API_URL;
+const ld=(k,d)=>{try{return JSON.parse(localStorage.getItem('tm_'+k))??d}catch(e){return d}},sv=(k,v)=>localStorage.setItem('tm_'+k,JSON.stringify(v));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>{const n=parseFloat(String(v??'').replace(',','.'));return isNaN(n)?null:n};
+const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2);
+const RES={directo:['#2e7d32','Directo'],interno:['#6a1b9a','Interno'],amoladora:['#e65100','Reja para amoladora'],pinza:['#f2c200','Reja para pinza']},AZ='#1976d2';
+let cfg=ld('cfg',{}),tareas=ld('tareas',[]),cola=ld('cola',[]),tab='mapa',pos=null,env=false,fit=false,curT=null,curL=null,tmp=null;
+function toast(t,ms){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',ms||2500)}
+function est(t){let it=null;for(const c of cola)if(c.tipo==='tarea'&&c.tareaId===t.id)it=c;
+  if(it)return{res:it.resultado,sent:it.sent};if(t.estado==='REALIZADA')return{res:t.resultado,sent:true};return null}
+function dist(t){const la=num(t.lat),lo=num(t.lng);if(!pos||la===null||lo===null)return null;const r=x=>x*Math.PI/180,
+  a=Math.sin(r(la-pos.lat)/2)**2+Math.cos(r(pos.lat))*Math.cos(r(la))*Math.sin(r(lo-pos.lng)/2)**2;return 12742000*Math.asin(Math.sqrt(a))}
+const fd=m=>m===null?'':m<1000?Math.round(m)+' m':(m/1000).toFixed(1)+' km';
+const chip=(c,t)=>`<span class="chip"><i style="background:${c}"></i>${esc(t)}</span>`;
+/* mapa */
+const map=L.map('mapa',{zoomControl:false}).setView([-34.6,-58.45],11);
+L.control.zoom({position:'topright'}).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+const capa=L.layerGroup().addTo(map),yo=L.circleMarker([0,0],{radius:7,color:'#000',weight:3,fillColor:'#fff',fillOpacity:1,interactive:false});
+const lg=L.control({position:'bottomleft'});
+lg.onAdd=()=>{const d=L.DomUtil.create('div');d.style.cssText='background:#fff;padding:6px 10px;border-radius:4px;font:12px system-ui;line-height:1.6;box-shadow:0 1px 4px #0004;margin-bottom:84px';
+  d.innerHTML=`<span style="color:${AZ}">●</span> Tarea pendiente<br>`+Object.values(RES).map(([c,t])=>`<span style="color:${c}">●</span> ${t}`).join('<br>');return d};lg.addTo(map);
+function dibujar(){
+  capa.clearLayers();const pts=[];
+  tareas.forEach(t=>{const la=num(t.lat),lo=num(t.lng);if(la===null||lo===null)return;const e=est(t);
+    L.circleMarker([la,lo],{radius:11,color:'#fff',weight:2,fillColor:e?(RES[e.res]||[AZ])[0]:AZ,fillOpacity:.95,bubblingMouseEvents:false}).on('click',()=>abrirT(t.id)).addTo(capa);pts.push([la,lo])});
+  cola.filter(c=>c.tipo==='libre'&&num(c.lat)!==null).forEach(c=>L.circleMarker([c.lat,c.lng],{radius:7,color:'#fff',weight:2,fillColor:(RES[c.resultado]||[AZ])[0],fillOpacity:.95,interactive:false}).addTo(capa));
+  if(!fit&&pts.length){map.fitBounds(pts,{padding:[40,40],maxZoom:17});fit=true}
+}
+map.on('click',e=>abrirL(e.latlng.lat,e.latlng.lng,'tocada en el mapa',''));
+/* tareas */
+const botones=()=>Object.entries(RES).map(([k,[c,t]])=>`<button data-r="${k}" style="background:${c}">${t}</button>`).join('');
+$('#tbtn').innerHTML=botones();$('#lbtn').innerHTML=botones();
+function abrirT(id){
+  const t=tareas.find(x=>x.id===id);if(!t)return;curT=t;const e=est(t),la=num(t.lat),lo=num(t.lng);
+  const L=(a,b)=>b?`<p class="d"><b>${a}:</b> ${esc(b)}</p>`:'',tel=String(t.telefono||'').split('/')[0].replace(/[^\d+]/g,'');
+  $('#tinfo').innerHTML=`<h2>${esc(t.medidor)} <small>${esc(t.marca)}</small></h2><p class="d">${esc(t.direccion)}<br>${esc([t.localidad,t.partido].filter(Boolean).join(' · '))}</p>`
+   +L('Trabajo',t.tipo)+L('Cliente',t.propietario)+(tel?`<p class="d"><b>Teléfono:</b> <a href="tel:${tel}">${esc(t.telefono)}</a></p>`:'')+L('Detalle',t.complemento)+L('Prioridad',t.prioridad)+L('Vence',t.vto)
+   +(e?`<p class="d"><b>Respuesta actual:</b> ${esc((RES[e.res]||[0,e.res])[1])}${e.sent?'':' (sin enviar)'}</p>`:'')
+   +(la!==null&&lo!==null?`<p class="d"><a href="https://www.google.com/maps/dir/?api=1&destination=${la},${lo}" target="_blank" rel="noopener">Cómo llegar (Google Maps)</a></p>`:'');
+  $('#tobs').value='';$('#tmapa').style.display=la!==null?'block':'none';$('#ovT').classList.add('on');
+}
+$('#tbtn').onclick=e=>{const b=e.target.closest('button');if(!b||!curT)return;if(!cfg.relevador)return toast('Primero cargá tu nombre en ⚙');
+  cola.push({id:uid(),tipo:'tarea',tareaId:curT.id,fecha:new Date().toISOString(),relevador:cfg.relevador,resultado:b.dataset.r,observacion:$('#tobs').value.trim(),lat:pos?+pos.lat.toFixed(6):'',lng:pos?+pos.lng.toFixed(6):'',sent:false});
+  sv('cola',cola);$('#ovT').classList.remove('on');dibujar();render();enviar()};
+$('#tcx').onclick=()=>$('#ovT').classList.remove('on');
+$('#tmapa').onclick=()=>{$('#ovT').classList.remove('on');ir('mapa');map.setView([num(curT.lat),num(curT.lng)],18)};
+/* relevamiento libre */
+function abrirL(lat,lng,src,acc){
+  curL={lat,lng,acc};$('#lpos').textContent='Ubicación: '+src;
+  ['lmed','ldir','lobs'].forEach(i=>$('#'+i).value='');$('#lzona').value=cfg.zona||'';
+  if(tmp)map.removeLayer(tmp);tmp=L.circleMarker([lat,lng],{radius:10,color:'#000',weight:3,fillOpacity:0,interactive:false}).addTo(map);
+  $('#ovL').classList.add('on');setTimeout(()=>$('#lmed').focus(),150);
+}
+function cerrarL(){$('#ovL').classList.remove('on');if(tmp){map.removeLayer(tmp);tmp=null}}
+$('#lbtn').onclick=e=>{const b=e.target.closest('button');if(!b)return;const m=$('#lmed').value.trim().toUpperCase();
+  if(!m){toast('Falta el número de medidor');$('#lmed').focus();return}
+  if(!cfg.relevador)return toast('Primero cargá tu nombre en ⚙');
+  if(cola.some(c=>c.tipo==='libre'&&c.medidor===m)&&!confirm('El medidor '+m+' ya fue cargado. ¿Cargarlo de nuevo?'))return;
+  cfg.zona=$('#lzona').value.trim();sv('cfg',cfg);
+  cola.push({id:uid(),tipo:'libre',fecha:new Date().toISOString(),relevador:cfg.relevador,zona:cfg.zona,medidor:m,direccion:$('#ldir').value.trim(),observacion:$('#lobs').value.trim(),lat:+curL.lat.toFixed(6),lng:+curL.lng.toFixed(6),precision:curL.acc,resultado:b.dataset.r,sent:false});
+  sv('cola',cola);cerrarL();dibujar();render();toast('Guardado '+m);enviar()};
+$('#lcx').onclick=cerrarL;
+$('#nuevo').onclick=()=>{if(!pos)return toast('Esperando señal GPS…');abrirL(pos.lat,pos.lng,'tu ubicación GPS (±'+pos.acc+' m)',pos.acc)};
+/* listas */
+function render(){
+  const pend=tareas.filter(t=>!est(t)),np=cola.filter(c=>!c.sent).length;
+  $('[data-t=lista]').textContent='Tareas ('+pend.length+')';
+  const b=$('#enviar');b.textContent=env?'ENVIANDO…':'ENVIAR ('+np+')';b.disabled=env||!np;
+  renderLista();
+  $('#envios').innerHTML=cola.length?cola.slice().reverse().map(c=>{const t=c.tipo==='tarea'?tareas.find(x=>x.id===c.tareaId):null,[col,tx]=RES[c.resultado]||[AZ,c.resultado];
+    return `<div class="card" style="border-color:${col}">${chip(c.sent?'#2e7d32':'#e08a00',c.sent?'ENVIADO':'PENDIENTE')}<b>${esc(c.tipo==='tarea'?(t?t.medidor:c.tareaId):c.medidor)}</b><small>${esc(tx)} · ${c.tipo==='tarea'?'Tarea asignada':'Relevamiento libre'}</small><small>${new Date(c.fecha).toLocaleString('es-AR')}</small></div>`}).join(''):'<p class="vacio">Todavía no enviaste respuestas.</p>';
+}
+function renderLista(){
+  const l=tareas.map(t=>({t,e:est(t),d:dist(t)})).sort((a,b)=>(!!a.e-!!b.e)||((a.d??1e12)-(b.d??1e12)));
+  $('#lista').innerHTML=l.length?l.map(({t,e,d})=>{const [c,tx]=e?(RES[e.res]||[AZ,e.res]):[AZ,'PENDIENTE'];
+    return `<div class="card" data-id="${esc(t.id)}" style="border-color:${c}">${chip(c,tx)}<b>${esc(t.medidor)}</b> <span>${esc(t.marca)}</span><small>${esc(t.direccion)}</small><small>${esc([t.localidad,t.partido].filter(Boolean).join(' · '))}${d!==null?' · a '+fd(d):''}</small></div>`}).join(''):'<p class="vacio">No tenés tareas asignadas.<br>Tocá ACTUALIZAR TAREAS.</p>';
+}
+$('#lista').onclick=e=>{const c=e.target.closest('.card');if(c)abrirT(c.dataset.id)};
+function ir(t){tab=t;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  $('#mapa').style.display=t==='mapa'?'block':'none';$('#lista').style.display=t==='lista'?'block':'none';$('#envios').style.display=t==='envios'?'block':'none';
+  $('#nuevo').style.display=t==='mapa'?'block':'none';if(t==='mapa')setTimeout(()=>map.invalidateSize(),50);render()}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>ir(b.dataset.t));
+/* sincronización */
+function listo(m){if(!API.startsWith('http')){m&&toast('Falta configurar config.js',5000);return false}
+  if(!cfg.relevador||!cfg.clave){m&&toast('Tocá ⚙ para cargar tu nombre y la clave de campo',5000);return false}return true}
+async function enviar(m){
+  const p=cola.filter(c=>!c.sent);if(!p.length){m&&toast('No hay pendientes');return}if(!listo(m)||env)return;env=true;render();
+  try{
+    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({key:cfg.clave,accion:'responder',items:p.map(({sent,...x})=>x)})});
+    let j;try{j=JSON.parse(await r.text())}catch(x){m&&toast('El script no devolvió datos válidos: revisá el acceso "Cualquier usuario" y la URL de config.js',7000);env=false;render();return}
+    if(j.ok){const ok=new Set(j.ids);cola.forEach(c=>{if(ok.has(c.id))c.sent=true});sv('cola',cola);
+      if(j.repetidos&&j.repetidos.length)toast('⚠ Medidor repetido: '+j.repetidos.map(x=>x.medidor+' (ya cargado por '+(x.relevador||'otro relevador')+')').join(', '),9000);else if(m)toast('Enviados '+j.ids.length);
+      bajar()}
+    else m&&toast(j.error==='clave'?'Clave de campo incorrecta (⚙)':'El servidor rechazó el envío: '+j.error,7000);
+  }catch(e){m&&toast(navigator.onLine?'No se pudo contactar al script ('+e.message+'). Revisá la URL de config.js':'Sin internet: quedan pendientes',7000)}
+  env=false;render();
+}
+async function bajar(m){
+  if(!listo(m))return;
+  try{
+    const r=await fetch(API+'?key='+encodeURIComponent(cfg.clave)+'&q=tareas&operario='+encodeURIComponent(cfg.relevador));let j;
+    try{j=JSON.parse(await r.text())}catch(x){m&&toast('El script no devolvió datos válidos',6000);return}
+    if(!j.ok){m&&toast(j.error==='clave'?'Clave de campo incorrecta (⚙)':'Error del script: '+j.error,6000);return}
+    tareas=j.tareas;sv('tareas',tareas);dibujar();render();m&&toast(tareas.length+' tareas asignadas a '+cfg.relevador)
+  }catch(e){m&&toast('No se pudieron actualizar las tareas',6000)}
+}
+function configurar(){
+  const n=prompt('Tu nombre, igual que como te asignan las tareas:',cfg.relevador||'');if(n===null)return;
+  const c=prompt('Clave de campo:',cfg.clave||'');if(c===null)return;
+  cfg.relevador=n.trim();cfg.clave=c.trim();sv('cfg',cfg);bajar(true);enviar()}
+$('#cfg').onclick=configurar;$('#enviar').onclick=()=>enviar(true);$('#bajar').onclick=()=>bajar(true);
+if(navigator.geolocation)navigator.geolocation.watchPosition(p=>{pos={lat:p.coords.latitude,lng:p.coords.longitude,acc:Math.round(p.coords.accuracy)};
+  yo.setLatLng([pos.lat,pos.lng]);if(!map.hasLayer(yo))yo.addTo(map);if(tab==='lista')renderLista()},()=>{},{enableHighAccuracy:true,maximumAge:5000});
+addEventListener('online',()=>{enviar();bajar()});setInterval(()=>{enviar();bajar()},60000);
+dibujar();ir('mapa');
+if(!cfg.relevador||!cfg.clave)setTimeout(configurar,400);else{enviar();bajar()}
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
