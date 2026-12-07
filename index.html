@@ -16,6 +16,8 @@ h1{font-size:20px;font-weight:500;margin:0;flex:1}
 .tabs button{flex:1;background:none;border:0;border-bottom:3px solid transparent;color:#bcd6ee;padding:11px 0;font:600 14px system-ui}
 .tabs button.on{color:#fff;border-color:#fff}
 .sendbar{display:flex;gap:8px;background:#fff;padding:8px 10px}
+.sendbar{align-items:center}#estado{flex:1.3;font:700 13px system-ui;padding-left:4px}
+.loc{position:fixed;right:22px;bottom:calc(92px + env(safe-area-inset-bottom));width:52px;height:52px;border-radius:50%;border:0;background:#fff;color:var(--az);font-size:28px;box-shadow:0 2px 8px #0005;z-index:1100}
 .sendbar button{flex:1;border:0;border-radius:4px;color:#fff;font:700 14px system-ui;padding:12px 6px}
 #enviar{background:var(--nar)}#bajar{background:var(--az)}
 button:disabled{background:#c9d3dd!important;color:#6b7a89!important}
@@ -46,8 +48,9 @@ textarea{height:56px;resize:none}
 </style></head><body>
 <header><div class="bar"><h1>Tareas y relevamientos</h1><button class="ib" id="cfg" aria-label="Configuración">⚙</button></div>
 <div class="tabs"><button data-t="mapa" class="on">Mapa</button><button data-t="lista">Tareas</button><button data-t="envios">Envíos</button></div>
-<div class="sendbar"><button id="enviar">ENVIAR (0)</button><button id="bajar">ACTUALIZAR TAREAS</button></div></header>
+<div class="sendbar"><span id="estado"></span><button id="enviar">ENVIAR AHORA</button><button id="bajar">ACTUALIZAR TAREAS</button></div></header>
 <main><div id="mapa"></div><div id="lista" class="pane"></div><div id="envios" class="pane"></div></main>
+<button class="loc" id="loc" aria-label="Centrar en mi ubicación">◎</button>
 <button class="fab" id="nuevo" aria-label="Relevar en mi ubicación">+</button>
 <div class="ov" id="ovT"><div class="dlg"><div id="tinfo"></div>
 <label for="tobs">Observación (opcional)</label><textarea id="tobs"></textarea>
@@ -58,6 +61,11 @@ textarea{height:56px;resize:none}
 <label for="lzona">Zona</label><input type="text" id="lzona" autocomplete="off">
 <label for="lobs">Observación</label><textarea id="lobs"></textarea>
 <div class="rb" id="lbtn"></div><button class="cx" id="lcx">CANCELAR</button></div></div>
+<div class="ov" id="ovR"><div class="dlg"><h2>Ingresar o registrarme</h2><p class="d">Si es tu primera vez, elegí un nombre y un PIN: quedás registrado y quien asigna las tareas te va a ver en su lista. Si ya estás registrado, ingresá con los mismos datos.</p>
+<label for="rn">Tu nombre de usuario</label><input type="text" id="rn" autocomplete="off">
+<label for="rp">PIN (4 a 8 números)</label><input type="password" id="rp" inputmode="numeric" autocomplete="off">
+<label for="rc">Clave de campo (te la da tu supervisor)</label><input type="password" id="rc" autocomplete="off">
+<div class="rb"><button id="rok" style="background:#004b87;grid-column:1/3">INGRESAR</button></div><button class="cx" id="rcx">CANCELAR</button></div></div>
 <div class="toast" id="toast"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="config.js"></script>
@@ -68,6 +76,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const num=v=>{const n=parseFloat(String(v??'').replace(',','.'));return isNaN(n)?null:n};
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2);
 const RES={directo:['#2e7d32','Directo'],interno:['#6a1b9a','Interno'],amoladora:['#e65100','Reja para amoladora'],pinza:['#f2c200','Reja para pinza']},AZ='#1976d2';
+const GRIS='#607d8b';
 let cfg=ld('cfg',{}),tareas=ld('tareas',[]),cola=ld('cola',[]),tab='mapa',pos=null,env=false,fit=false,curT=null,curL=null,tmp=null;
 function toast(t,ms){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',ms||2500)}
 function est(t){let it=null;for(const c of cola)if(c.tipo==='tarea'&&c.tareaId===t.id)it=c;
@@ -83,12 +92,12 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribu
 const capa=L.layerGroup().addTo(map),yo=L.circleMarker([0,0],{radius:7,color:'#000',weight:3,fillColor:'#fff',fillOpacity:1,interactive:false});
 const lg=L.control({position:'bottomleft'});
 lg.onAdd=()=>{const d=L.DomUtil.create('div');d.style.cssText='background:#fff;padding:6px 10px;border-radius:4px;font:12px system-ui;line-height:1.6;box-shadow:0 1px 4px #0004;margin-bottom:84px';
-  d.innerHTML=`<span style="color:${AZ}">●</span> Tarea pendiente<br>`+Object.values(RES).map(([c,t])=>`<span style="color:${c}">●</span> ${t}`).join('<br>');return d};lg.addTo(map);
+  d.innerHTML=`<span style="color:${AZ}">●</span> Tarea pendiente<br><span style="color:${GRIS}">●</span> Enviada<br>Sin enviar aún:<br>`+Object.values(RES).map(([c,t])=>`<span style="color:${c}">●</span> ${t}`).join('<br>');return d};lg.addTo(map);
 function dibujar(){
   capa.clearLayers();const pts=[];
   tareas.forEach(t=>{const la=num(t.lat),lo=num(t.lng);if(la===null||lo===null)return;const e=est(t);
-    L.circleMarker([la,lo],{radius:11,color:'#fff',weight:2,fillColor:e?(RES[e.res]||[AZ])[0]:AZ,fillOpacity:.95,bubblingMouseEvents:false}).on('click',()=>abrirT(t.id)).addTo(capa);pts.push([la,lo])});
-  cola.filter(c=>c.tipo==='libre'&&num(c.lat)!==null).forEach(c=>L.circleMarker([c.lat,c.lng],{radius:7,color:'#fff',weight:2,fillColor:(RES[c.resultado]||[AZ])[0],fillOpacity:.95,interactive:false}).addTo(capa));
+    L.circleMarker([la,lo],{radius:11,color:'#fff',weight:2,fillColor:e?(e.sent?GRIS:(RES[e.res]||[AZ])[0]):AZ,fillOpacity:.95,bubblingMouseEvents:false}).on('click',()=>abrirT(t.id)).addTo(capa);pts.push([la,lo])});
+  cola.filter(c=>c.tipo==='libre'&&num(c.lat)!==null).forEach(c=>L.circleMarker([c.lat,c.lng],{radius:7,color:'#fff',weight:2,fillColor:c.sent?GRIS:(RES[c.resultado]||[AZ])[0],fillOpacity:.95,interactive:false}).addTo(capa));
   if(!fit&&pts.length){map.fitBounds(pts,{padding:[40,40],maxZoom:17});fit=true}
 }
 map.on('click',e=>abrirL(e.latlng.lat,e.latlng.lng,'tocada en el mapa',''));
@@ -104,7 +113,7 @@ function abrirT(id){
    +(la!==null&&lo!==null?`<p class="d"><a href="https://www.google.com/maps/dir/?api=1&destination=${la},${lo}" target="_blank" rel="noopener">Cómo llegar (Google Maps)</a></p>`:'');
   $('#tobs').value='';$('#tmapa').style.display=la!==null?'block':'none';$('#ovT').classList.add('on');
 }
-$('#tbtn').onclick=e=>{const b=e.target.closest('button');if(!b||!curT)return;if(!cfg.relevador)return toast('Primero cargá tu nombre en ⚙');
+$('#tbtn').onclick=e=>{const b=e.target.closest('button');if(!b||!curT)return;if(!cfg.relevador)return toast('Primero ingresá o registrate en ⚙');
   cola.push({id:uid(),tipo:'tarea',tareaId:curT.id,fecha:new Date().toISOString(),relevador:cfg.relevador,resultado:b.dataset.r,observacion:$('#tobs').value.trim(),lat:pos?+pos.lat.toFixed(6):'',lng:pos?+pos.lng.toFixed(6):'',sent:false});
   sv('cola',cola);$('#ovT').classList.remove('on');dibujar();render();enviar()};
 $('#tcx').onclick=()=>$('#ovT').classList.remove('on');
@@ -119,7 +128,7 @@ function abrirL(lat,lng,src,acc){
 function cerrarL(){$('#ovL').classList.remove('on');if(tmp){map.removeLayer(tmp);tmp=null}}
 $('#lbtn').onclick=e=>{const b=e.target.closest('button');if(!b)return;const m=$('#lmed').value.trim().toUpperCase();
   if(!m){toast('Falta el número de medidor');$('#lmed').focus();return}
-  if(!cfg.relevador)return toast('Primero cargá tu nombre en ⚙');
+  if(!cfg.relevador)return toast('Primero ingresá o registrate en ⚙');
   if(cola.some(c=>c.tipo==='libre'&&c.medidor===m)&&!confirm('El medidor '+m+' ya fue cargado. ¿Cargarlo de nuevo?'))return;
   cfg.zona=$('#lzona').value.trim();sv('cfg',cfg);
   cola.push({id:uid(),tipo:'libre',fecha:new Date().toISOString(),relevador:cfg.relevador,zona:cfg.zona,medidor:m,direccion:$('#ldir').value.trim(),observacion:$('#lobs').value.trim(),lat:+curL.lat.toFixed(6),lng:+curL.lng.toFixed(6),precision:curL.acc,resultado:b.dataset.r,sent:false});
@@ -130,54 +139,70 @@ $('#nuevo').onclick=()=>{if(!pos)return toast('Esperando señal GPS…');abrirL(
 function render(){
   const pend=tareas.filter(t=>!est(t)),np=cola.filter(c=>!c.sent).length;
   $('[data-t=lista]').textContent='Tareas ('+pend.length+')';
-  const b=$('#enviar');b.textContent=env?'ENVIANDO…':'ENVIAR ('+np+')';b.disabled=env||!np;
+  const b=$('#enviar'),es=$('#estado');es.textContent=env?'Enviando…':np?'⏳ '+np+' por enviar · reintenta solo':'✓ Todo enviado';es.style.color=np?'#b36b00':'#2e7d32';b.style.display=np&&!env?'block':'none';
   renderLista();
   $('#envios').innerHTML=cola.length?cola.slice().reverse().map(c=>{const t=c.tipo==='tarea'?tareas.find(x=>x.id===c.tareaId):null,[col,tx]=RES[c.resultado]||[AZ,c.resultado];
     return `<div class="card" style="border-color:${col}">${chip(c.sent?'#2e7d32':'#e08a00',c.sent?'ENVIADO':'PENDIENTE')}<b>${esc(c.tipo==='tarea'?(t?t.medidor:c.tareaId):c.medidor)}</b><small>${esc(tx)} · ${c.tipo==='tarea'?'Tarea asignada':'Relevamiento libre'}</small><small>${new Date(c.fecha).toLocaleString('es-AR')}</small></div>`}).join(''):'<p class="vacio">Todavía no enviaste respuestas.</p>';
 }
 function renderLista(){
   const l=tareas.map(t=>({t,e:est(t),d:dist(t)})).sort((a,b)=>(!!a.e-!!b.e)||((a.d??1e12)-(b.d??1e12)));
-  $('#lista').innerHTML=l.length?l.map(({t,e,d})=>{const [c,tx]=e?(RES[e.res]||[AZ,e.res]):[AZ,'PENDIENTE'];
+  $('#lista').innerHTML=l.length?l.map(({t,e,d})=>{const [c0,tx]=e?(RES[e.res]||[AZ,e.res]):[AZ,'PENDIENTE'],c=e&&e.sent?GRIS:c0;
     return `<div class="card" data-id="${esc(t.id)}" style="border-color:${c}">${chip(c,tx)}<b>${esc(t.medidor)}</b> <span>${esc(t.marca)}</span><small>${esc(t.direccion)}</small><small>${esc([t.localidad,t.partido].filter(Boolean).join(' · '))}${d!==null?' · a '+fd(d):''}</small></div>`}).join(''):'<p class="vacio">No tenés tareas asignadas.<br>Tocá ACTUALIZAR TAREAS.</p>';
 }
 $('#lista').onclick=e=>{const c=e.target.closest('.card');if(c)abrirT(c.dataset.id)};
 function ir(t){tab=t;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
   $('#mapa').style.display=t==='mapa'?'block':'none';$('#lista').style.display=t==='lista'?'block':'none';$('#envios').style.display=t==='envios'?'block':'none';
-  $('#nuevo').style.display=t==='mapa'?'block':'none';if(t==='mapa')setTimeout(()=>map.invalidateSize(),50);render()}
+  $('#nuevo').style.display=t==='mapa'?'block':'none';$('#loc').style.display=t==='mapa'?'block':'none';if(t==='mapa')setTimeout(()=>map.invalidateSize(),50);render()}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>ir(b.dataset.t));
 /* sincronización */
 function listo(m){if(!API.startsWith('http')){m&&toast('Falta configurar config.js',5000);return false}
-  if(!cfg.relevador||!cfg.clave){m&&toast('Tocá ⚙ para cargar tu nombre y la clave de campo',5000);return false}return true}
+  if(!cfg.relevador||!cfg.clave||!cfg.pin){m&&toast('Tocá ⚙ para ingresar o registrarte',5000);return false}return true}
 async function enviar(m){
   const p=cola.filter(c=>!c.sent);if(!p.length){m&&toast('No hay pendientes');return}if(!listo(m)||env)return;env=true;render();
   try{
-    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({key:cfg.clave,accion:'responder',items:p.map(({sent,...x})=>x)})});
+    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({key:cfg.clave,usuario:cfg.relevador,pin:cfg.pin,accion:'responder',items:p.map(({sent,...x})=>x)})});
     let j;try{j=JSON.parse(await r.text())}catch(x){m&&toast('El script no devolvió datos válidos: revisá el acceso "Cualquier usuario" y la URL de config.js',7000);env=false;render();return}
     if(j.ok){const ok=new Set(j.ids);cola.forEach(c=>{if(ok.has(c.id))c.sent=true});sv('cola',cola);
       if(j.repetidos&&j.repetidos.length)toast('⚠ Medidor repetido: '+j.repetidos.map(x=>x.medidor+' (ya cargado por '+(x.relevador||'otro relevador')+')').join(', '),9000);else if(m)toast('Enviados '+j.ids.length);
       bajar()}
-    else m&&toast(j.error==='clave'?'Clave de campo incorrecta (⚙)':'El servidor rechazó el envío: '+j.error,7000);
+    else if(j.error==='pin'){toast('Tu usuario ya no es válido: volvé a ingresar',6000);abrirR()}else m&&toast(j.error==='clave'?'Clave de campo incorrecta (⚙)':'El servidor rechazó el envío: '+j.error,7000);
   }catch(e){m&&toast(navigator.onLine?'No se pudo contactar al script ('+e.message+'). Revisá la URL de config.js':'Sin internet: quedan pendientes',7000)}
   env=false;render();
 }
 async function bajar(m){
   if(!listo(m))return;
   try{
-    const r=await fetch(API+'?key='+encodeURIComponent(cfg.clave)+'&q=tareas&operario='+encodeURIComponent(cfg.relevador));let j;
+    const r=await fetch(API+'?key='+encodeURIComponent(cfg.clave)+'&q=tareas&operario='+encodeURIComponent(cfg.relevador)+'&pin='+encodeURIComponent(cfg.pin));let j;
     try{j=JSON.parse(await r.text())}catch(x){m&&toast('El script no devolvió datos válidos',6000);return}
-    if(!j.ok){m&&toast(j.error==='clave'?'Clave de campo incorrecta (⚙)':'Error del script: '+j.error,6000);return}
+    if(!j.ok){if(j.error==='pin'){toast('Tu usuario ya no es válido: volvé a ingresar',6000);abrirR()}else m&&toast(j.error==='clave'?'Clave de campo incorrecta (⚙)':'Error del script: '+j.error,6000);return}
     tareas=j.tareas;sv('tareas',tareas);dibujar();render();m&&toast(tareas.length+' tareas asignadas a '+cfg.relevador)
   }catch(e){m&&toast('No se pudieron actualizar las tareas',6000)}
 }
-function configurar(){
-  const n=prompt('Tu nombre, igual que como te asignan las tareas:',cfg.relevador||'');if(n===null)return;
-  const c=prompt('Clave de campo:',cfg.clave||'');if(c===null)return;
-  cfg.relevador=n.trim();cfg.clave=c.trim();sv('cfg',cfg);bajar(true);enviar()}
-$('#cfg').onclick=configurar;$('#enviar').onclick=()=>enviar(true);$('#bajar').onclick=()=>bajar(true);
+function abrirR(){$('#rn').value=cfg.relevador||'';$('#rp').value='';$('#rc').value=cfg.clave||'';$('#ovR').classList.add('on')}
+$('#rcx').onclick=()=>$('#ovR').classList.remove('on');
+$('#rok').onclick=async()=>{
+  const n=$('#rn').value.trim(),p=$('#rp').value.trim(),c=$('#rc').value.trim();
+  if(!n||!p||!c)return toast('Completá nombre, PIN y clave de campo');
+  if(!API.startsWith('http'))return toast('Falta configurar config.js',5000);
+  $('#rok').disabled=true;
+  try{
+    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({key:c,accion:'registrar',usuario:n,pin:p})});
+    let j;try{j=JSON.parse(await r.text())}catch(x){toast('El script no devolvió datos válidos: revisá config.js',6000);$('#rok').disabled=false;return}
+    if(j.ok){cfg.relevador=j.usuario;cfg.pin=p;cfg.clave=c;sv('cfg',cfg);$('#ovR').classList.remove('on');toast(j.nuevo?'Registrado como '+j.usuario:'Bienvenido, '+j.usuario,3500);bajar(true);enviar()}
+    else toast({clave:'Clave de campo incorrecta',pin:'Ese usuario ya existe con otro PIN: probá tu PIN o elegí otro nombre',nombre:'El nombre debe tener entre 2 y 40 letras',pinformato:'El PIN debe tener de 4 a 8 números'}[j.error]||'Error: '+j.error,6000);
+  }catch(e){toast('No se pudo conectar: revisá tu internet',5000)}
+  $('#rok').disabled=false;
+};
+$('#loc').onclick=()=>{
+  if(!navigator.geolocation)return toast('Este equipo no tiene GPS');
+  toast('Buscando tu ubicación…',2000);
+  navigator.geolocation.getCurrentPosition(p=>{pos={lat:p.coords.latitude,lng:p.coords.longitude,acc:Math.round(p.coords.accuracy)};yo.setLatLng([pos.lat,pos.lng]);if(!map.hasLayer(yo))yo.addTo(map);map.setView([pos.lat,pos.lng],18)},
+    ()=>toast('No se pudo obtener la ubicación: activá el GPS y permitilo',5000),{enableHighAccuracy:true,maximumAge:0,timeout:20000})};
+$('#cfg').onclick=abrirR;$('#enviar').onclick=()=>enviar(true);$('#bajar').onclick=()=>bajar(true);
 if(navigator.geolocation)navigator.geolocation.watchPosition(p=>{pos={lat:p.coords.latitude,lng:p.coords.longitude,acc:Math.round(p.coords.accuracy)};
   yo.setLatLng([pos.lat,pos.lng]);if(!map.hasLayer(yo))yo.addTo(map);if(tab==='lista')renderLista()},()=>{},{enableHighAccuracy:true,maximumAge:5000});
-addEventListener('online',()=>{enviar();bajar()});setInterval(()=>{enviar();bajar()},60000);
+addEventListener('online',()=>{enviar();bajar()});setInterval(()=>enviar(),20000);setInterval(()=>bajar(),60000);
 dibujar();ir('mapa');
-if(!cfg.relevador||!cfg.clave)setTimeout(configurar,400);else{enviar();bajar()}
+if(!cfg.relevador||!cfg.clave||!cfg.pin)setTimeout(abrirR,400);else{enviar();bajar()}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>

@@ -32,14 +32,15 @@ small{color:#5b6b7a}
 </style></head><body>
 <header><h1>Panel de tareas y relevamientos</h1>
 <label class="btn">Importar Excel<input type="file" id="xls" accept=".xlsx,.xls" hidden></label>
-<button class="btn" id="act">Actualizar</button><button class="btn" id="csv">Exportar CSV</button><div id="st"></div></header>
+<button class="btn" id="act">Actualizar</button><button class="btn" id="csv">Exportar CSV</button><a class="btn" href="metricas.html">Métricas</a><div id="st"></div></header>
 <div class="w"><div id="map"></div><div class="r">
-<div class="tabs"><button data-v="t" class="on" id="tt">Tareas</button><button data-v="l" id="tl">Relevamientos libres</button></div>
+<div class="tabs"><button data-v="t" class="on" id="tt">Tareas</button><button data-v="l" id="tl">Relevamientos libres</button><button data-v="u" id="tu">Usuarios</button></div>
 <div id="pt" style="display:flex;flex-direction:column;flex:1;min-height:0">
 <div class="tools"><input type="text" id="q" placeholder="Buscar medidor, dirección o ID"><select id="fe"><option value="">Todos los estados</option><option value="sin">Sin asignar</option><option value="asig">Asignadas</option><option value="real">Realizadas</option></select><select id="fp"><option value="">Todos los partidos</option></select></div>
-<div class="tools"><input type="text" id="op" list="ops" placeholder="Nombre del operario"><datalist id="ops"></datalist><button class="btn sm" id="asig">Asignar seleccionadas</button><button class="btn sm" id="desasig">Quitar asignación</button><button class="btn sm red" id="delT">Eliminar</button><span id="nsel"></span></div>
+<div class="tools"><select id="op"><option value="">Asignar a…</option></select><button class="btn sm" id="asig">Asignar seleccionadas</button><button class="btn sm" id="desasig">Quitar asignación</button><button class="btn sm red" id="delT">Eliminar</button><span id="nsel"></span></div>
 <div class="sc"><table><thead><tr><th><input type="checkbox" id="all"></th><th>Medidor</th><th>Dirección</th><th>Operario</th><th>Estado</th></tr></thead><tbody id="tbT"></tbody></table></div></div>
 <div id="pl" class="sc" style="display:none"><table><thead><tr><th>Medidor</th><th>Dirección</th><th>Resultado</th><th>Relevó</th><th>Fecha</th><th>Observación</th><th></th></tr></thead><tbody id="tbL"></tbody></table></div>
+<div id="pu" class="sc" style="display:none"><table><thead><tr><th>Usuario</th><th>Registrado</th><th>Tareas asignadas</th><th>Realizadas</th><th></th></tr></thead><tbody id="tbU"></tbody></table></div>
 </div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -50,7 +51,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const num=v=>{const n=parseFloat(String(v??'').replace(',','.'));return isNaN(n)?null:n};
 const S=v=>String(v??'').trim(),fmt=f=>{const d=new Date(f);return isNaN(d)?S(f):d.toLocaleString('es-AR')};
 const RES={directo:['#2e7d32','Directo'],interno:['#6a1b9a','Interno'],amoladora:['#e65100','Reja para amoladora'],pinza:['#f2c200','Reja para pinza']},AZ='#1976d2',GRIS='#78909c';
-let KEY=localStorage.getItem('tm_pk')||'',T=[],Lb=[],sel=new Set(),vista='t',vT=[],vL=[],marks={};
+let KEY=localStorage.getItem('tm_pk')||'',T=[],Lb=[],US=[],sel=new Set(),vista='t',vT=[],vL=[],marks={};
 const st=t=>$('#st').textContent=t;
 const map=L.map('map').setView([-34.6,-58.45],10);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
@@ -69,12 +70,12 @@ async function cargar(){
     const r=await fetch(CFG.API_URL+'?key='+encodeURIComponent(KEY)+'&q=panel');let j;
     try{j=await r.json()}catch(x){st('El script no devolvió datos: revisá el acceso "Cualquier usuario" y la URL /exec');return}
     if(!j.ok){if(j.error==='clave'){KEY='';localStorage.removeItem('tm_pk');st('Clave incorrecta: tocá Actualizar para ingresarla de nuevo')}else st('Error del script: '+j.error);return}
-    T=j.tareas;Lb=j.libres;sel=new Set([...sel].filter(id=>T.some(t=>t.id===id)));
+    T=j.tareas;Lb=j.libres;US=j.usuarios||[];sel=new Set([...sel].filter(id=>T.some(t=>t.id===id)));
     const ps=[...new Set(T.map(t=>t.partido).filter(Boolean))].sort(),pv=$('#fp').value;
     $('#fp').innerHTML='<option value="">Todos los partidos</option>'+ps.map(p=>`<option>${esc(p)}</option>`).join('');$('#fp').value=pv;
-    $('#ops').innerHTML=[...new Set([...T.map(t=>S(t.operario)),...Lb.map(l=>S(l.relevador))].filter(Boolean))].sort().map(o=>`<option value="${esc(o)}">`).join('');
+    const ov=$('#op').value;$('#op').innerHTML='<option value="">Asignar a…</option>'+US.map(u=>`<option value="${esc(u.usuario)}">${esc(u.usuario)}</option>`).join('');$('#op').value=ov;
     dibujar();const c=k=>T.filter(t=>eT(t)===k).length;
-    st(T.length+' tareas ('+c('sin')+' sin asignar, '+c('asig')+' asignadas, '+c('real')+' realizadas) · '+Lb.length+' libres · script v'+j.version+' · '+new Date().toLocaleTimeString('es-AR'));
+    st(T.length+' tareas ('+c('sin')+' sin asignar, '+c('asig')+' asignadas, '+c('real')+' realizadas) · '+Lb.length+' libres · '+US.length+' usuarios · script v'+j.version+' · '+new Date().toLocaleTimeString('es-AR'));
   }catch(e){st('No se pudo conectar: revisá la URL en config.js y la conexión')}
 }
 function dibujar(){
@@ -83,6 +84,7 @@ function dibujar(){
   vL=Lb.filter(l=>!q||(l.medidor+' '+l.direccion).toLowerCase().includes(q)).sort((a,b)=>String(b.fecha).localeCompare(a.fecha));
   $('#tbT').innerHTML=vT.map(t=>`<tr class="f" data-id="${esc(t.id)}"><td><input type="checkbox" class="ck" data-id="${esc(t.id)}" ${sel.has(t.id)?'checked':''}></td><td><b>${esc(t.medidor)}</b><br><small>${esc(t.id)}</small></td><td>${esc(t.direccion)}<br><small>${esc([t.localidad,t.partido].filter(Boolean).join(' · '))}</small></td><td>${esc(t.operario)||'—'}</td><td class="ch"><i style="background:${cT(t)}"></i>${esc(txT(t))}</td></tr>`).join('');
   $('#tbL').innerHTML=vL.map(l=>`<tr class="f" data-lid="${esc(l.id)}"><td><b>${esc(l.medidor)}</b></td><td>${esc(l.direccion)}<br><small>${esc(l.zona)}</small></td><td class="ch"><i style="background:${(RES[l.resultado]||[AZ])[0]}"></i>${esc((RES[l.resultado]||[0,l.resultado])[1])}</td><td>${esc(l.relevador)}</td><td>${fmt(l.fecha)}</td><td>${esc(l.observacion)}</td><td><button class="x" data-lid="${esc(l.id)}" title="Eliminar">🗑</button></td></tr>`).join('');
+  $('#tbU').innerHTML=US.length?US.map(u=>{const mi=T.filter(t=>S(t.operario).toLowerCase()===S(u.usuario).toLowerCase());return `<tr><td><b>${esc(u.usuario)}</b></td><td>${fmt(u.fecha)}</td><td>${mi.length}</td><td>${mi.filter(t=>t.estado==='REALIZADA').length}</td><td><button class="x" data-u="${esc(u.usuario)}" title="Eliminar usuario">🗑</button></td></tr>`}).join(''):'<tr><td colspan="5"><small>Todavía no se registró ningún usuario.</small></td></tr>';
   $('#nsel').textContent=sel.size?sel.size+' seleccionadas':'';
   capa.clearLayers();marks={};const pts=[];
   vT.forEach(t=>{const la=num(t.lat),lo=num(t.lng);if(la===null||lo===null)return;
@@ -93,8 +95,9 @@ function dibujar(){
     m.bindPopup(`<b>${esc(l.medidor)}</b> · ${esc((RES[l.resultado]||[0,l.resultado])[1])}<br>${esc(l.direccion)}<br>Relevó: ${esc(l.relevador)}`);marks['l'+l.id]=m;pts.push([la,lo])});
   if(pts.length&&!dibujar.f){map.fitBounds(pts,{padding:[30,30],maxZoom:16});dibujar.f=1}
 }
-function ver(v){vista=v;$('#tt').classList.toggle('on',v==='t');$('#tl').classList.toggle('on',v==='l');$('#pt').style.display=v==='t'?'flex':'none';$('#pl').style.display=v==='l'?'block':'none'}
-$('#tt').onclick=()=>ver('t');$('#tl').onclick=()=>ver('l');
+function ver(v){vista=v;['t','l','u'].forEach(k=>{$('#t'+k).classList.toggle('on',k===v);$('#p'+k).style.display=k!==v?'none':(k==='t'?'flex':'block')})}
+$('#tt').onclick=()=>ver('t');$('#tl').onclick=()=>ver('l');$('#tu').onclick=()=>ver('u');
+$('#tbU').onclick=async e=>{const x=e.target.closest('.x');if(!x)return;if(!confirm('¿Eliminar al usuario '+x.dataset.u+'? No podrá ingresar hasta registrarse de nuevo. Sus tareas asignadas siguen a su nombre.'))return;try{const j=await post({accion:'borrarUsuarios',ids:[x.dataset.u]});if(j.ok)cargar();else alert('No se pudo borrar: '+j.error)}catch(err){alert('No se pudo conectar')}};
 ['#q','#fe','#fp'].forEach(i=>$(i).oninput=dibujar);$('#act').onclick=cargar;
 $('#tbT').onclick=e=>{const c=e.target.closest('.ck');
   if(c){c.checked?sel.add(c.dataset.id):sel.delete(c.dataset.id);$('#nsel').textContent=sel.size?sel.size+' seleccionadas':'';return}
@@ -105,7 +108,7 @@ $('#tbL').onclick=async e=>{const x=e.target.closest('.x');
   const tr=e.target.closest('tr');if(!tr)return;const m=marks['l'+tr.dataset.lid];if(m){map.flyTo(m.getLatLng(),18);m.openPopup()}};
 async function accion(b,msg){if(!sel.size)return alert('Seleccioná al menos una tarea');if(!confirm(msg))return;
   try{const j=await post({...b,ids:[...sel]});if(j.ok){if(b.accion==='borrarTareas')sel.clear();cargar()}else alert('No se pudo: '+j.error)}catch(e){alert('No se pudo conectar')}}
-$('#asig').onclick=()=>{const op=$('#op').value.trim();if(!op)return alert('Escribí el nombre del operario (igual al que usa en la app)');accion({accion:'asignar',operario:op},'¿Asignar '+sel.size+' tareas a '+op+'?')};
+$('#asig').onclick=()=>{const op=$('#op').value;if(!op)return alert('Elegí un operario del desplegable. Si no aparece, todavía no se registró en la app.');accion({accion:'asignar',operario:op},'¿Asignar '+sel.size+' tareas a '+op+'?')};
 $('#desasig').onclick=()=>accion({accion:'asignar',operario:''},'¿Quitar la asignación de '+sel.size+' tareas?');
 $('#delT').onclick=()=>accion({accion:'borrarTareas'},'¿Eliminar '+sel.size+' tareas? No se puede deshacer.');
 /* importar Excel */

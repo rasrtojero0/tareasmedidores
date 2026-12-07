@@ -1,0 +1,70 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#004b87">
+<title>Métricas de tareas</title>
+<style>
+:root{--az:#004b87;--bg:#eef2f6;--tx:#17212b}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.4 system-ui,Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+header{background:var(--az);color:#fff;padding:10px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+h1{font-size:20px;font-weight:500;margin:0;flex:1 1 200px}
+.btn{font:inherit;padding:8px 10px;border-radius:4px;border:0;background:#fff;color:var(--az);font-weight:700;cursor:pointer;text-decoration:none}
+#st{font-size:13px;color:#cfe3f5;width:100%}
+main{padding:14px;max-width:1100px;margin:auto}
+.k{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.k div{background:#fff;border-radius:6px;padding:12px;box-shadow:0 1px 3px #0002;border-top:5px solid var(--az)}
+.k b{display:block;font-size:26px}
+.card{background:#fff;border-radius:6px;padding:12px 14px;margin-bottom:14px;box-shadow:0 1px 3px #0002;overflow:auto}
+h2{font-size:16px;margin:0 0 8px;color:var(--az)}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;background:#dfe8f1;padding:6px 8px;font-size:13px}
+td{padding:6px 8px;border-bottom:1px solid #e3e9ef}
+td+td,th+th{text-align:right}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:800px){.g{grid-template-columns:1fr}}
+</style></head><body>
+<header><h1>Métricas de tareas y relevamientos</h1><button class="btn" id="act">Actualizar</button><a class="btn" href="panel.html">← Volver al panel</a><div id="st"></div></header>
+<main>
+<div class="k" id="k"></div>
+<div class="g"><div class="card"><h2>Avance por día</h2><canvas id="g1" height="150"></canvas></div><div class="card"><h2>Resultados</h2><canvas id="g2" height="150"></canvas></div></div>
+<div class="g"><div class="card"><h2>Por operario</h2><div id="to"></div></div><div class="card"><h2>Por partido</h2><div id="tp"></div></div></div>
+<div class="g"><div class="card"><h2>Por resultado</h2><div id="tr"></div></div><div class="card"><h2>Por día</h2><div id="td"></div></div></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="config.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const RES={directo:['#2e7d32','Directo'],interno:['#6a1b9a','Interno'],amoladora:['#e65100','Reja para amoladora'],pinza:['#f2c200','Reja para pinza']};
+let KEY=localStorage.getItem('tm_pk')||'',c1=null,c2=null;
+const S=v=>String(v??'').trim(),L=v=>S(v).toLowerCase(),dia=f=>{const d=new Date(f);return isNaN(d)?null:d.toLocaleDateString('sv-SE')};
+const pc=(a,b)=>b?Math.round(a*100/b)+'%':'—';
+function tabla(id,cab,filas){$(id).innerHTML='<table><tr>'+cab.map(c=>`<th>${c}</th>`).join('')+'</tr>'+(filas.length?filas.map(f=>'<tr>'+f.map(x=>`<td>${x}</td>`).join('')+'</tr>').join(''):'<tr><td colspan="'+cab.length+'">Sin datos</td></tr>')+'</table>'}
+function mostrar(T,Lb,US){
+  const real=T.filter(t=>t.estado==='REALIZADA'),asig=T.filter(t=>t.estado!=='REALIZADA'&&S(t.operario)),sin=T.filter(t=>t.estado!=='REALIZADA'&&!S(t.operario));
+  const kp=[['Tareas',T.length],['Sin asignar',sin.length],['Asignadas pendientes',asig.length],['Realizadas',real.length],['% de avance',pc(real.length,T.length)],['Relevamientos libres',Lb.length],['Usuarios',US.length]];
+  $('#k').innerHTML=kp.map(([a,b])=>`<div>${a}<b>${b}</b></div>`).join('');
+  const nombres=[...new Set([...US.map(u=>S(u.usuario)),...T.map(t=>S(t.operario)),...Lb.map(l=>S(l.relevador))].filter(Boolean))].sort();
+  tabla('#to',['Operario','Asignadas','Realizadas','% avance','Libres'],nombres.map(n=>{const mi=T.filter(t=>L(t.operario)===L(n)),r=mi.filter(t=>t.estado==='REALIZADA').length;return [esc(n),mi.length,r,pc(r,mi.length),Lb.filter(l=>L(l.relevador)===L(n)).length]}));
+  const ps=[...new Set(T.map(t=>S(t.partido)||'(sin dato)'))].sort();
+  tabla('#tp',['Partido','Tareas','Realizadas','% avance'],ps.map(p=>{const mi=T.filter(t=>(S(t.partido)||'(sin dato)')===p),r=mi.filter(t=>t.estado==='REALIZADA').length;return [esc(p),mi.length,r,pc(r,mi.length)]}));
+  tabla('#tr',['Resultado','Tareas','Libres','Total'],Object.entries(RES).map(([k,[c,t]])=>{const a=real.filter(x=>x.resultado===k).length,b=Lb.filter(x=>x.resultado===k).length;return [`<span style="color:${c}">●</span> ${t}`,a,b,a+b]}));
+  const m={};real.forEach(t=>{const d=dia(t.fecha_resp);if(d)m[d]=(m[d]||0)+1});Lb.forEach(l=>{const d=dia(l.fecha);if(d)m[d]=(m[d]||0)+1});
+  const ds=Object.keys(m).sort(),lab=ds.map(d=>d.split('-').reverse().join('/'));let ac=0;const acum=ds.map(d=>ac+=m[d]);
+  tabla('#td',['Día','Respuestas','Acumulado'],ds.map((d,i)=>[lab[i],m[d],acum[i]]).reverse());
+  if(c1)c1.destroy();if(c2)c2.destroy();
+  c1=new Chart($('#g1'),{data:{labels:lab,datasets:[{type:'bar',label:'Respuestas por día',data:ds.map(d=>m[d]),backgroundColor:'#0a6cc0'},{type:'line',label:'Acumulado',data:acum,borderColor:'#e08a00',backgroundColor:'#e08a00',tension:.2}]},options:{responsive:true,scales:{y:{beginAtZero:true,ticks:{precision:0}}}}});
+  const ks=Object.keys(RES);
+  c2=new Chart($('#g2'),{type:'doughnut',data:{labels:ks.map(k=>RES[k][1]),datasets:[{data:ks.map(k=>real.filter(x=>x.resultado===k).length+Lb.filter(x=>x.resultado===k).length),backgroundColor:ks.map(k=>RES[k][0])}]},options:{responsive:true}});
+}
+async function cargar(){
+  if(!/^https:\/\/script\.google\.com\//.test(CFG.API_URL)){$('#st').textContent='Falta la URL del script en config.js';return}
+  if(!KEY){KEY=prompt('Clave del panel:')||'';localStorage.setItem('tm_pk',KEY)}
+  $('#st').textContent='Actualizando…';
+  try{
+    const j=await (await fetch(CFG.API_URL+'?key='+encodeURIComponent(KEY)+'&q=panel')).json();
+    if(!j.ok){KEY='';localStorage.removeItem('tm_pk');$('#st').textContent='Clave incorrecta: tocá Actualizar';return}
+    mostrar(j.tareas,j.libres,j.usuarios||[]);$('#st').textContent='Actualizado '+new Date().toLocaleTimeString('es-AR');
+  }catch(e){$('#st').textContent='No se pudo conectar con el script'}
+}
+$('#act').onclick=cargar;cargar();
+</script></body></html>
