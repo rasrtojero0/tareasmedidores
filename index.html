@@ -90,9 +90,6 @@ const map=L.map('mapa',{zoomControl:false}).setView([-34.6,-58.45],11);
 L.control.zoom({position:'topright'}).addTo(map);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
 const capa=L.layerGroup().addTo(map),yo=L.circleMarker([0,0],{radius:7,color:'#000',weight:3,fillColor:'#fff',fillOpacity:1,interactive:false});
-const lg=L.control({position:'bottomleft'});
-lg.onAdd=()=>{const d=L.DomUtil.create('div');d.style.cssText='background:#fff;padding:6px 10px;border-radius:4px;font:12px system-ui;line-height:1.6;box-shadow:0 1px 4px #0004;margin-bottom:84px';
-  d.innerHTML=`<span style="color:${AZ}">●</span> Tarea pendiente<br><span style="color:${GRIS}">●</span> Enviada<br>Sin enviar aún:<br>`+Object.values(RES).map(([c,t])=>`<span style="color:${c}">●</span> ${t}`).join('<br>');return d};lg.addTo(map);
 function dibujar(){
   capa.clearLayers();const pts=[];
   tareas.forEach(t=>{const la=num(t.lat),lo=num(t.lng);if(la===null||lo===null)return;const e=est(t);
