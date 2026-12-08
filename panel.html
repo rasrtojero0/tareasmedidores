@@ -53,13 +53,13 @@ small{color:#5b6b7a}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>{const n=parseFloat(String(v??'').replace(',','.'));return isNaN(n)?null:n};
-const S=v=>String(v??'').trim(),L=v=>S(v).toLowerCase(),fmt=f=>{const d=new Date(f);return isNaN(d)?S(f):d.toLocaleString('es-AR')};
+const S=v=>String(v??'').trim(),LC=v=>S(v).toLowerCase(),fmt=f=>{const d=new Date(f);return isNaN(d)?S(f):d.toLocaleString('es-AR')};
 const RES={directo:['#2e7d32','Directo'],interno:['#6a1b9a','Interno'],amoladora:['#e65100','Reja para amoladora'],pinza:['#f2c200','Reja para pinza']},AZ='#1976d2',GRIS='#78909c';
 const PAL=['#d81b60','#00897b','#5e35b1','#f4511e','#039be5','#7cb342','#8d6e63','#fdd835','#3949ab','#00acc1','#ab47bc','#43a047'];
 const rt=k=>(RES[k]||[0,S(k)])[1];
 let KEY=localStorage.getItem('tm_pk')||'',T=[],Lb=[],US=[],OPS=[],sel=new Set(),vista='s',vT=[],vL=[],marks={},selMode=false,fitNext=true;
 const st=t=>$('#st').textContent=t;
-const opCol=n=>{const i=OPS.findIndex(x=>L(x)===L(n));return i<0?'#795548':PAL[i%PAL.length]};
+const opCol=n=>{const i=OPS.findIndex(x=>LC(x)===LC(n));return i<0?'#795548':PAL[i%PAL.length]};
 const eT=t=>t.estado==='REALIZADA'?'real':S(t.operario)?'asig':'sin';
 const cT=t=>{const e=eT(t);return e==='real'?(RES[t.resultado]||[AZ])[0]:e==='asig'?AZ:GRIS};
 const txT=t=>{const e=eT(t);return e==='real'?rt(t.resultado):e==='asig'?'Asignada':'Sin asignar'};
@@ -92,7 +92,7 @@ async function cargar(){
   }catch(e){st('No se pudo conectar: revisá la URL en config.js y la conexión')}
 }
 function filtro(t){const q=$('#q').value.toLowerCase(),fp=$('#fp').value,fo=$('#fo').value,fe=$('#fe').value;
-  return(!fp||t.partido===fp)&&(!q||(t.medidor+' '+t.direccion+' '+t.id).toLowerCase().includes(q))&&(!fo||L(t.operario)===L(fo))&&(vista!=='a'||!fe||eT(t)===fe)}
+  return(!fp||t.partido===fp)&&(!q||(t.medidor+' '+t.direccion+' '+t.id).toLowerCase().includes(q))&&(!fo||LC(t.operario)===LC(fo))&&(vista!=='a'||!fe||eT(t)===fe)}
 function dibujar(fit){
   const q=$('#q').value.toLowerCase(),vM=T.filter(filtro),tasks=vista==='s'||vista==='a';
   vT=!tasks?[]:vista==='s'?vM.filter(t=>eT(t)==='sin'):vM.filter(t=>eT(t)!=='sin');
@@ -100,7 +100,7 @@ function dibujar(fit){
   $('#ts').textContent='Sin asignar ('+T.filter(t=>eT(t)==='sin').length+')';$('#ta').textContent='Asignadas ('+T.filter(t=>eT(t)!=='sin').length+')';
   $('#tbT').innerHTML=vT.map(t=>`<tr class="f" data-id="${esc(t.id)}"><td><input type="checkbox" class="ck" data-id="${esc(t.id)}" ${sel.has(t.id)?'checked':''}></td><td><b>${esc(t.medidor)}</b><br><small>${esc(t.id)}</small></td><td>${esc(t.direccion)}<br><small>${esc([t.localidad,t.partido].filter(Boolean).join(' · '))}</small></td><td>${esc(t.operario)||'—'}</td><td class="ch"><i style="background:${cT(t)}"></i>${esc(txT(t))}</td></tr>`).join('');
   $('#tbL').innerHTML=vL.map(l=>`<tr class="f" data-lid="${esc(l.id)}"><td><b>${esc(l.medidor)}</b></td><td>${esc(l.direccion)}<br><small>${esc(l.zona)}</small></td><td class="ch"><i style="background:${(RES[l.resultado]||[AZ])[0]}"></i>${esc(rt(l.resultado))}</td><td>${esc(l.relevador)}</td><td>${fmt(l.fecha)}</td><td>${esc(l.observacion)}</td><td><button class="x" data-lid="${esc(l.id)}" title="Eliminar">🗑</button></td></tr>`).join('');
-  $('#tbU').innerHTML=US.length?US.map(u=>{const mi=T.filter(t=>L(t.operario)===L(u.usuario));return `<tr><td class="un" data-u="${esc(u.usuario)}" title="Doble clic para ver sus tareas">${esc(u.usuario)}</td><td>${fmt(u.fecha)}</td><td>${mi.length}</td><td>${mi.filter(t=>t.estado==='REALIZADA').length}</td><td><button class="x" data-u="${esc(u.usuario)}" title="Eliminar usuario">🗑</button></td></tr>`}).join(''):'<tr><td colspan="5"><small>Todavía no se registró ningún usuario.</small></td></tr>';
+  $('#tbU').innerHTML=US.length?US.map(u=>{const mi=T.filter(t=>LC(t.operario)===LC(u.usuario));return `<tr><td class="un" data-u="${esc(u.usuario)}" title="Doble clic para ver sus tareas">${esc(u.usuario)}</td><td>${fmt(u.fecha)}</td><td>${mi.length}</td><td>${mi.filter(t=>t.estado==='REALIZADA').length}</td><td><button class="x" data-u="${esc(u.usuario)}" title="Eliminar usuario">🗑</button></td></tr>`}).join(''):'<tr><td colspan="5"><small>Todavía no se registró ningún usuario.</small></td></tr>';
   capa.clearLayers();marks={};const pts=[],modoOp=$('#cm').value==='operario',opsV=new Set();
   vM.forEach(t=>{const la=num(t.lat),lo=num(t.lng);if(la===null||lo===null)return;const e=eT(t),o=S(t.operario);if(o)opsV.add(o);
     const m=L.circleMarker([la,lo],{radius:9,weight:2,color:'#fff',fillColor:modoOp?(o?opCol(o):GRIS):cT(t),fillOpacity:modoOp&&e==='real'?.45:.95}).addTo(capa);
@@ -157,7 +157,7 @@ async function enviar(b,ok){try{const j=await post(b);if(j.ok){sel.clear();carga
 $('#asig').onclick=()=>{
   const op=$('#op').value;if(!op)return alert('Elegí un usuario del desplegable. Si no aparece, todavía no se registró en la app.');
   const ts=T.filter(t=>sel.has(t.id));if(!ts.length)return alert('Seleccioná tareas: tildándolas en la lista o con "Seleccionar en el mapa".');
-  const mover=ts.filter(t=>t.estado!=='REALIZADA'&&L(t.operario)!==L(op)),otras=mover.filter(t=>S(t.operario)),hechas=ts.filter(t=>t.estado==='REALIZADA');
+  const mover=ts.filter(t=>t.estado!=='REALIZADA'&&LC(t.operario)!==LC(op)),otras=mover.filter(t=>S(t.operario)),hechas=ts.filter(t=>t.estado==='REALIZADA');
   if(!mover.length)return alert('No hay nada para asignar: las tareas seleccionadas ya son de '+op+' o ya fueron realizadas.');
   let m='¿Asignar '+mover.length+' tareas a '+op+'?';
   if(otras.length){const g={};otras.forEach(t=>g[t.operario]=(g[t.operario]||0)+1);m+='\n\nAtención: '+otras.length+' ya están asignadas a otro usuario ('+Object.entries(g).map(([k,v])=>k+': '+v).join(', ')+') y pasarán a '+op+'. Cada tarea tiene un solo usuario.'}
