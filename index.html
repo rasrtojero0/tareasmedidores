@@ -17,6 +17,8 @@ h1{font-size:20px;font-weight:500;margin:0;flex:1}
 .tabs button.on{color:#fff;border-color:#fff}
 .sendbar{display:flex;gap:8px;background:#fff;padding:8px 10px}
 .sendbar{align-items:center}#estado{flex:1.3;font:700 13px system-ui;padding-left:4px}
+.flt{position:fixed;left:14px;bottom:calc(24px + env(safe-area-inset-bottom));padding:11px 16px;border-radius:24px;border:0;background:#fff;color:var(--az);font:700 14px system-ui;box-shadow:0 2px 8px #0005;z-index:1100}
+.flt.on{background:var(--az);color:#fff}
 .loc{position:fixed;right:22px;bottom:calc(92px + env(safe-area-inset-bottom));width:52px;height:52px;border-radius:50%;border:0;background:#fff;color:var(--az);font-size:28px;box-shadow:0 2px 8px #0005;z-index:1100}
 .sendbar button{flex:1;border:0;border-radius:4px;color:#fff;font:700 14px system-ui;padding:12px 6px}
 #enviar{background:var(--nar)}#bajar{background:var(--az)}
@@ -50,6 +52,7 @@ textarea{height:56px;resize:none}
 <div class="tabs"><button data-t="mapa" class="on">Mapa</button><button data-t="lista">Tareas</button><button data-t="envios">Envíos</button></div>
 <div class="sendbar"><span id="estado"></span><button id="enviar">ENVIAR AHORA</button><button id="bajar">ACTUALIZAR TAREAS</button></div></header>
 <main><div id="mapa"></div><div id="lista" class="pane"></div><div id="envios" class="pane"></div></main>
+<button class="flt" id="flt"></button>
 <button class="loc" id="loc" aria-label="Centrar en mi ubicación">◎</button>
 <button class="fab" id="nuevo" aria-label="Relevar en mi ubicación">+</button>
 <div class="ov" id="ovT"><div class="dlg"><div id="tinfo"></div>
@@ -92,9 +95,9 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribu
 const capa=L.layerGroup().addTo(map),yo=L.circleMarker([0,0],{radius:7,color:'#000',weight:3,fillColor:'#fff',fillOpacity:1,interactive:false});
 function dibujar(){
   capa.clearLayers();const pts=[];
-  tareas.forEach(t=>{const la=num(t.lat),lo=num(t.lng);if(la===null||lo===null)return;const e=est(t);
+  tareas.forEach(t=>{const la=num(t.lat),lo=num(t.lng);if(la===null||lo===null)return;const e=est(t);if(cfg.ocultar&&e&&e.sent)return;
     L.circleMarker([la,lo],{radius:11,color:'#fff',weight:2,fillColor:e?(e.sent?GRIS:(RES[e.res]||[AZ])[0]):AZ,fillOpacity:.95,bubblingMouseEvents:false}).on('click',()=>abrirT(t.id)).addTo(capa);pts.push([la,lo])});
-  cola.filter(c=>c.tipo==='libre'&&num(c.lat)!==null).forEach(c=>L.circleMarker([c.lat,c.lng],{radius:7,color:'#fff',weight:2,fillColor:c.sent?GRIS:(RES[c.resultado]||[AZ])[0],fillOpacity:.95,interactive:false}).addTo(capa));
+  cola.filter(c=>c.tipo==='libre'&&num(c.lat)!==null&&!(cfg.ocultar&&c.sent)).forEach(c=>L.circleMarker([c.lat,c.lng],{radius:7,color:'#fff',weight:2,fillColor:c.sent?GRIS:(RES[c.resultado]||[AZ])[0],fillOpacity:.95,interactive:false}).addTo(capa));
   if(!fit&&pts.length){map.fitBounds(pts,{padding:[40,40],maxZoom:17});fit=true}
 }
 map.on('click',e=>abrirL(e.latlng.lat,e.latlng.lng,'tocada en el mapa',''));
@@ -147,9 +150,12 @@ function renderLista(){
     return `<div class="card" data-id="${esc(t.id)}" style="border-color:${c}">${chip(c,tx)}<b>${esc(t.medidor)}</b> <span>${esc(t.marca)}</span><small>${esc(t.direccion)}</small><small>${esc([t.localidad,t.partido].filter(Boolean).join(' · '))}${d!==null?' · a '+fd(d):''}</small></div>`}).join(''):'<p class="vacio">No tenés tareas asignadas.<br>Tocá ACTUALIZAR TAREAS.</p>';
 }
 $('#lista').onclick=e=>{const c=e.target.closest('.card');if(c)abrirT(c.dataset.id)};
+function rotuloF(){const n=cola.filter(c=>c.sent).length+tareas.filter(t=>t.estado==='REALIZADA'&&!cola.some(c=>c.tipo==='tarea'&&c.tareaId===t.id)).length,b=$('#flt');
+  b.textContent=cfg.ocultar?'👁 Mostrar enviadas'+(n?' ('+n+')':''):'🧹 Limpiar enviadas'+(n?' ('+n+')':'');b.classList.toggle('on',!!cfg.ocultar)}
+$('#flt').onclick=()=>{cfg.ocultar=!cfg.ocultar;sv('cfg',cfg);rotuloF();dibujar();toast(cfg.ocultar?'Mapa limpio: ocultaste lo enviado':'Mostrando todo de nuevo',2200)};
 function ir(t){tab=t;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
   $('#mapa').style.display=t==='mapa'?'block':'none';$('#lista').style.display=t==='lista'?'block':'none';$('#envios').style.display=t==='envios'?'block':'none';
-  $('#nuevo').style.display=t==='mapa'?'block':'none';$('#loc').style.display=t==='mapa'?'block':'none';if(t==='mapa')setTimeout(()=>map.invalidateSize(),50);render()}
+  $('#nuevo').style.display=t==='mapa'?'block':'none';$('#loc').style.display=t==='mapa'?'block':'none';$('#flt').style.display=t==='mapa'?'block':'none';rotuloF();if(t==='mapa')setTimeout(()=>map.invalidateSize(),50);render()}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>ir(b.dataset.t));
 /* sincronización */
 function listo(m){if(!API.startsWith('http')){m&&toast('Falta configurar config.js',5000);return false}
@@ -201,5 +207,18 @@ if(navigator.geolocation)navigator.geolocation.watchPosition(p=>{pos={lat:p.coor
 addEventListener('online',()=>{enviar();bajar()});setInterval(()=>enviar(),20000);setInterval(()=>bajar(),60000);
 dibujar();ir('mapa');
 if(!cfg.relevador||!cfg.clave||!cfg.pin)setTimeout(abrirR,400);else{enviar();bajar()}
+/* botón atrás: cierra ventanas, vuelve al mapa y, si no, pregunta antes de salir */
+let armado=false,saliendo=false;
+function armar(){if(armado)return;armado=true;history.pushState({tm:1},'')}
+addEventListener('pointerdown',armar,{once:true,passive:true});
+addEventListener('popstate',()=>{
+  if(saliendo)return;
+  const ab=[...document.querySelectorAll('.ov.on')];
+  if(ab.length){const o=ab[ab.length-1];if(o.id==='ovL')cerrarL();else o.classList.remove('on');history.pushState({tm:1},'');return}
+  if(tab!=='mapa'){ir('mapa');history.pushState({tm:1},'');return}
+  const np=cola.filter(c=>!c.sent).length;
+  if(confirm('¿Querés salir de la app?'+(np?'\n\nTenés '+np+' sin enviar: quedan guardados en el teléfono y se envían cuando vuelvas a abrirla.':''))){saliendo=true;history.back()}
+  else history.pushState({tm:1},'');
+});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
